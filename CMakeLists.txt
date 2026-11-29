@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(PixelNotebook VERSION 0.1 LANGUAGES CXX)
 
+set_target_properties(PixelNotebook PROPERTIES WIN32_EXECUTABLE TRUE)
+
 set(CMAKE_PREFIX_PATH "C:/Users/Administrator/Qit/qt-6.12.1-desktop/6.12.1/msvc2022_64")
 
 set(CMAKE_CXX_STANDARD 17)cmake_minimum_required(VERSION 3.16)
