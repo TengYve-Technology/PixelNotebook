@@ -13,7 +13,7 @@ Window {
     flags: Qt.Window | Qt.FramelessWindowHint 
     
     onWidthChanged: { if (width !== height) height = width }
-    onHeightChanged: { if (height !== width) width = height }
+    onHeightChanged: { if (height !== width) height = height }
 
     // 默认字体
     property string uiFont: "fusion pixel 12px prop zh-hans, Courier New"
@@ -738,14 +738,18 @@ Window {
                         wrapMode: Text.Wrap
                         clip: true
                     }
+                    
+                    // --- 关闭按钮独立在最上层 ---
                     Rectangle {
-                        width: 20
-                        height: 20
+                        width: 22
+                        height: 22
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.margins: 6
                         color: cardCloseMa.containsMouse ? "#ff4444" : "#222222"
                         visible: isCurrent && !modelData.isRoot
+                        z: 10 // 确保层级最高
+                        
                         Text {
                             anchors.centerIn: parent
                             text: "X"
@@ -757,9 +761,14 @@ Window {
                             id: cardCloseMa
                             anchors.fill: parent
                             hoverEnabled: true
-                            onClicked: requestCloseNote(modelData.fileName)
+                            onClicked: {
+                                // 强制关闭逻辑
+                                requestCloseNote(modelData.fileName)
+                            }
                         }
                     }
+
+                    // --- 拖拽/倾斜区域被推到下面 ---
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
@@ -811,7 +820,7 @@ Window {
         }
     }
 
-    // 简单版扫描线滤镜
+    // 滤镜
     Item {
         anchors.fill: parent
         z: 99999
@@ -943,11 +952,6 @@ Window {
             refreshMenu(); return 
         }
         if (item.action === "settings") { 
-            currentPathZh = "设置"
-            currentPathEn = "SETTINGS"
-            refreshMenu(); return 
-        }
-                if (item.action === "settings") { 
             currentPathZh = "设置"
             currentPathEn = "SETTINGS"
             refreshMenu(); return 
