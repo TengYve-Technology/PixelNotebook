@@ -5,17 +5,17 @@ import QtQuick.Layouts
 
 Window {
     id: mainWindow
-    width: 320
-    height: 320
+    width: 250
+    height: 250
     visible: true
-    title: "Pixel Notebook" // 应用名称
+    title: "Pixel Notebook"
     color: "#000000" 
     flags: Qt.Window | Qt.FramelessWindowHint 
     
     onWidthChanged: { if (width !== height) height = width }
     onHeightChanged: { if (height !== width) width = height }
 
-    // 默认字体 (已按你的要求修正名称)
+    // 默认字体
     property string uiFont: "fusion pixel 12px prop zh-hans, Courier New"
     property string editorZhFont: "MiSans, Microsoft YaHei"
     property string editorEnFont: "Cascadia Mono, Consolas"
@@ -34,7 +34,9 @@ Window {
     
     property int focusIndex: 0
     property var currentMenuItems: []
-    property string currentPath: "主界面"
+    
+    property string currentPathZh: "主界面"
+    property string currentPathEn: "ROOT"
     
     property bool isNamingMode: false
     property bool isFontEditingMode: false
@@ -51,10 +53,13 @@ Window {
     property string combinedEditorFont: editorZhFont + ", " + editorEnFont
     property bool hasUnsavedChanges: isEditing && (currentNoteText !== savedNoteText)
 
-    // 自动保存相关配置
+    // 自动保存
     property string autoSaveMode: "blur" 
     property int autoSaveCharLimit: 50
     property int charsSinceLastSave: 0
+
+    // 滤镜
+    property bool enableScanlines: false
 
     // ==========================================
     // 全局键盘
@@ -68,14 +73,14 @@ Window {
         Component.onCompleted: globalKeyHandler.forceActiveFocus()
 
         Keys.onPressed: (event) => {
-            // 1. 各种弹窗拦截
             if (isDeleteConfirm) {
                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                     noteManager.deleteNote(deleteTargetFileName)
                     isDeleteConfirm = false
                     if (currentFileName === deleteTargetFileName) { 
                         isEditing = false
-                        currentPath = "管理便签" 
+                        currentPathZh = "管理便签"
+                        currentPathEn = "MANAGE"
                     }
                     refreshMenu()
                     event.accepted = true
@@ -114,24 +119,6 @@ Window {
                 return
             }
 
-            if (currentPath === "自动保存设置" && currentMenuItems[focusIndex] && currentMenuItems[focusIndex].action === "auto_char") {
-                if (autoSaveMode === "char") {
-                    if (event.text !== "") {
-                        let num = parseInt(event.text)
-                        if (!isNaN(num)) {
-                            autoSaveCharLimit = autoSaveCharLimit * 10 + num
-                            if (autoSaveCharLimit > 9999) autoSaveCharLimit = 9999
-                            saveConfig()
-                        }
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_Backspace) {
-                        autoSaveCharLimit = Math.floor(autoSaveCharLimit / 10)
-                        saveConfig()
-                        event.accepted = true
-                    }
-                }
-            }
-
             if (isEditing && !isBackgroundMode) {
                 if (event.key === Qt.Key_Escape) {
                     exitEditing()
@@ -145,14 +132,16 @@ Window {
                 else if (event.key === Qt.Key_Down && focusIndex < currentMenuItems.length - 1) focusIndex++
                 else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Right) enterCurrentItem(currentMenuItems[focusIndex])
                 else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Left) {
-                    if (currentPath === "字体设置" || currentPath === "自动保存设置") { 
-                        currentPath = "设置"
+                    if (currentPathZh === "字体设置" || currentPathZh === "自动保存设置" || currentPathZh === "显示设置") { 
+                        currentPathZh = "设置"
+                        currentPathEn = "SETTINGS"
                         refreshMenu() 
-                    } else if (currentPath !== "主界面") { 
-                        currentPath = "主界面"
+                    } else if (currentPathZh !== "主界面") { 
+                        currentPathZh = "主界面"
+                        currentPathEn = "ROOT"
                         refreshMenu() 
                     }
-                } else if (currentPath === "管理便签" && (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace)) {
+                } else if (currentPathZh === "管理便签" && (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace)) {
                     let item = currentMenuItems[focusIndex]
                     if (item && item.action === "file") {
                         deleteTargetFileName = item.fileName
@@ -163,7 +152,9 @@ Window {
             } else if (isBackgroundMode) {
                 if (event.key === Qt.Key_Escape) isBackgroundMode = false
                 else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
-                    if (backStackView.currentIndex > 0) requestCloseNote(openedNotes[backStackView.currentIndex - 1].fileName)
+                    if (backStackView.currentIndex > 0) {
+                        requestCloseNote(openedNotes[backStackView.currentIndex - 1].fileName)
+                    }
                 } else if (event.key === Qt.Key_Return) {
                     if (backStackView.currentIndex === 0) { 
                         isBackgroundMode = false
@@ -184,7 +175,7 @@ Window {
     // 顶部状态栏
     Rectangle {
         id: topBar
-        width: parent.width; height: 40
+        width: parent.width; height: 35
         color: "#111111"
         visible: !isBackgroundMode
         
@@ -201,8 +192,8 @@ Window {
         }
 
         Rectangle {
-            width: 30; height: 30
-            anchors.left: parent.left; anchors.leftMargin: 8
+            width: 26; height: 26
+            anchors.left: parent.left; anchors.leftMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             color: backMa.containsMouse ? "#333333" : "transparent"
             
@@ -221,24 +212,57 @@ Window {
                     if (isEditing) { exitEditing() }
                     else if (isNamingMode) { isNamingMode = false; globalKeyHandler.forceActiveFocus() }
                     else if (isFontEditingMode) { isFontEditingMode = false; globalKeyHandler.forceActiveFocus() }
-                    else if (currentPath === "字体设置" || currentPath === "自动保存设置") { currentPath = "设置"; refreshMenu() }
-                    else if (currentPath !== "主界面") { currentPath = "主界面"; refreshMenu() }
+                    else if (currentPathZh === "字体设置" || currentPathZh === "自动保存设置" || currentPathZh === "显示设置") { 
+                        currentPathZh = "设置"
+                        currentPathEn = "SETTINGS"
+                        refreshMenu() 
+                    }
+                    else if (currentPathZh !== "主界面") { 
+                        currentPathZh = "主界面"
+                        currentPathEn = "ROOT"
+                        refreshMenu() 
+                    }
                 }
             }
         }
 
         Text {
-            anchors.left: parent.left; anchors.leftMargin: 45
+            anchors.left: parent.left; anchors.leftMargin: 40
             anchors.verticalCenter: parent.verticalCenter
-            text: isEditing ? currentNoteTitle : currentPath
+            text: isEditing ? currentNoteTitle : (isZh ? currentPathZh : currentPathEn)
             color: "#ffffff"
             font.family: uiFont
-            font.pixelSize: 14
+            font.pixelSize: 12
         }
 
         Rectangle {
-            width: 30; height: 30
-            anchors.right: parent.right; anchors.rightMargin: 8
+            width: 28; height: 26
+            anchors.right: parent.right; anchors.rightMargin: 38
+            anchors.verticalCenter: parent.verticalCenter
+            color: langMa.containsMouse ? "#333333" : "transparent"
+            radius: 4
+            
+            Text {
+                anchors.centerIn: parent
+                text: isZh ? "EN" : "中"
+                color: "#ffffff"
+                font.family: uiFont
+                font.pixelSize: 10
+            }
+            MouseArea {
+                id: langMa
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: {
+                    isZh = !isZh
+                    saveConfig()
+                }
+            }
+        }
+
+        Rectangle {
+            width: 26; height: 26
+            anchors.right: parent.right; anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             color: closeMa.containsMouse ? "#ff4444" : "transparent"
             
@@ -275,9 +299,9 @@ Window {
                     Column {
                         anchors.centerIn: parent
                         spacing: 15
-                        Text { text: "命名你的便签"; color: "#ffffff"; font.family: uiFont }
+                        Text { text: isZh ? "命名你的便签" : "Name your note"; color: "#ffffff"; font.family: uiFont }
                         Rectangle {
-                            width: 200; height: 36; color: "#111111"; border.color: "#ffffff"
+                            width: 180; height: 32; color: "#111111"; border.color: "#ffffff"
                             TextField {
                                 id: nameField
                                 anchors.fill: parent
@@ -300,7 +324,6 @@ Window {
                                 }
                             }
                         }
-                        Text { text: "输入完成后按回车确认"; color: "#666666"; font.family: uiFont; font.pixelSize: 10 }
                     }
                 }
             }
@@ -321,7 +344,7 @@ Window {
                             font.family: uiFont 
                         }
                         Rectangle {
-                            width: 240; height: 36; color: "#111111"; border.color: "#ffffff"
+                            width: 210; height: 32; color: "#111111"; border.color: "#ffffff"
                             TextField {
                                 id: fontField
                                 anchors.fill: parent
@@ -350,7 +373,6 @@ Window {
                                 }
                             }
                         }
-                        Text { text: "回车保存，Esc取消"; color: "#666666"; font.family: uiFont; font.pixelSize: 10 }
                     }
                 }
             }
@@ -362,7 +384,7 @@ Window {
             visible: !isEditing && !isNamingMode && !isFontEditingMode
 
             Rectangle {
-                width: parent.width - 40; height: 36
+                width: parent.width - 30; height: 32
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: parent.height / 2 - height / 2; color: "#ffffff"
             }
@@ -374,15 +396,15 @@ Window {
                 Column {
                     id: columnLayout
                     width: parent.width; spacing: 0
-                    y: menuContainer.height / 2 - 18 - (focusIndex * 36)
+                    y: menuContainer.height / 2 - 16 - (focusIndex * 32)
                     Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
                     Repeater {
                         model: currentMenuItems
                         delegate: Item {
-                            width: columnLayout.width; height: 36
+                            width: columnLayout.width; height: 32
                             Text {
-                                anchors.left: parent.left; anchors.leftMargin: 30
+                                anchors.left: parent.left; anchors.leftMargin: 20
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: (index === focusIndex ? "> " : "   ") + (isZh ? modelData.name_zh : modelData.name_en)
                                 color: index === focusIndex ? "#000000" : "#666666"
@@ -413,12 +435,12 @@ Window {
             Text {
                 anchors.bottom: parent.bottom
                 anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottomMargin: 10
-                text: isZh ? "按 [Delete] 删除选中的便签" : "Press [Delete] to remove"
+                anchors.bottomMargin: 6
+                text: isZh ? "按 [Delete] 删除" : "Press [Delete] to remove"
                 color: "#555555"
                 font.family: uiFont
-                font.pixelSize: 10
-                visible: currentPath === "管理便签"
+                font.pixelSize: 8
+                visible: currentPathZh === "管理便签"
             }
         }
 
@@ -437,7 +459,7 @@ Window {
                         id: noteFlick
                         anchors.fill: parent
                         contentWidth: width
-                        contentHeight: editLayout.height + 20
+                        contentHeight: editLayout.height + 15
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         Behavior on contentY { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
@@ -448,21 +470,21 @@ Window {
 
                             Column {
                                 id: lineNumbers
-                                width: 30
-                                topPadding: 15
+                                width: 26
+                                topPadding: 12
                                 Repeater {
                                     model: noteEdit.lineCount
                                     delegate: Item {
-                                        width: 30
+                                        width: 26
                                         height: noteEdit.lineHeight
                                         Text {
                                             anchors.right: parent.right
-                                            anchors.rightMargin: 8
+                                            anchors.rightMargin: 6
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: index + 1
                                             color: "#555555"
                                             font.family: uiFont
-                                            font.pixelSize: 14
+                                            font.pixelSize: 12
                                         }
                                     }
                                 }
@@ -470,15 +492,15 @@ Window {
 
                             TextEdit {
                                 id: noteEdit
-                                width: noteFlick.width - 40
-                                topPadding: 15
+                                width: noteFlick.width - 32
+                                topPadding: 12
                                 text: currentNoteText
                                 color: "#ffffff"
                                 font.family: combinedEditorFont
-                                font.pixelSize: 14
+                                font.pixelSize: 13
                                 wrapMode: TextEdit.Wrap
                                 selectByMouse: true
-                                property real lineHeight: 18
+                                property real lineHeight: 16
                                 
                                 onTextChanged: {
                                     currentNoteText = text
@@ -499,7 +521,7 @@ Window {
                                 
                                 cursorDelegate: Rectangle {
                                     width: 2
-                                    height: 16
+                                    height: 14
                                     color: "#ffffff"
                                     SequentialAnimation on opacity {
                                         loops: Animation.Infinite
@@ -536,38 +558,56 @@ Window {
         z: 9000
         Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.9 }
         Rectangle {
-            width: 260; height: 140
+            width: 220; height: 120
             anchors.centerIn: parent
             color: "#111111"
             border.color: "#ff4444"
             border.width: 2
             Column {
                 anchors.centerIn: parent
-                spacing: 15
-                Text { text: "你的便签会永远消失！真的很久！"; color: "#ff4444"; font.family: uiFont; font.pixelSize: 12; anchors.horizontalCenter: parent.horizontalCenter }
-                Text { text: "[Enter] 确认  [Esc] 取消"; color: "#888888"; font.family: uiFont; font.pixelSize: 10; anchors.horizontalCenter: parent.horizontalCenter }
+                spacing: 10
+                Text { 
+                    text: isZh ? "你的便签会永远消失！" : "Note will be gone forever!"
+                    color: "#ff4444"; font.family: uiFont; font.pixelSize: 10
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
+                Text { 
+                    text: "[Enter] Y  [Esc] N"
+                    color: "#888888"; font.family: uiFont; font.pixelSize: 10
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
             }
         }
     }
+    
     Item {
         anchors.fill: parent
         visible: isCloseConfirm
         z: 9000
         Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.9 }
         Rectangle {
-            width: 260; height: 140
+            width: 220; height: 120
             anchors.centerIn: parent
             color: "#111111"
             border.color: "#ff4444"
             border.width: 2
             Column {
                 anchors.centerIn: parent
-                spacing: 15
-                Text { text: "有未保存的修改，是否放弃？"; color: "#ff4444"; font.family: uiFont; font.pixelSize: 12; anchors.horizontalCenter: parent.horizontalCenter }
-                Text { text: "[Enter] 放弃  [Esc] 取消"; color: "#888888"; font.family: uiFont; font.pixelSize: 10; anchors.horizontalCenter: parent.horizontalCenter }
+                spacing: 10
+                Text { 
+                    text: isZh ? "放弃未保存的修改？" : "Discard unsaved changes?"
+                    color: "#ff4444"; font.family: uiFont; font.pixelSize: 10
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
+                Text { 
+                    text: "[Enter] Y  [Esc] N"
+                    color: "#888888"; font.family: uiFont; font.pixelSize: 10
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
             }
         }
     }
+    
     Item {
         anchors.fill: parent
         visible: showTutorial
@@ -575,22 +615,22 @@ Window {
         Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.95 }
         Column {
             anchors.centerIn: parent
-            spacing: 12
-            Text { text: "使用教程"; color: "#ffffff"; font.family: uiFont; font.pixelSize: 18 }
-            Text { text: "- Ctrl + Tab：呼出后台"; color: "#aaaaaa"; font.family: uiFont; font.pixelSize: 12 }
-            Text { text: "- Ctrl+S：保存文件"; color: "#aaaaaa"; font.family: uiFont; font.pixelSize: 12 }
-            Text { text: "- Esc：返回 / 退出"; color: "#aaaaaa"; font.family: uiFont; font.pixelSize: 12 }
-            Text { text: "按 Enter 或 Esc 关闭此提示"; color: "#666666"; font.family: uiFont; font.pixelSize: 10; topPadding: 20 }
+            spacing: 8
+            Text { text: isZh ? "使用教程" : "Tutorial"; color: "#ffffff"; font.family: uiFont; font.pixelSize: 14 }
+            Text { text: "- Ctrl+Tab：后台 / BG"; color: "#aaaaaa"; font.family: uiFont; font.pixelSize: 10 }
+            Text { text: "- Ctrl+S：保存 / Save"; color: "#aaaaaa"; font.family: uiFont; font.pixelSize: 10 }
+            Text { text: "- Esc：退出 / Exit"; color: "#aaaaaa"; font.family: uiFont; font.pixelSize: 10 }
+            Text { text: isZh ? "按 Enter 关闭" : "Press Enter to close"; color: "#666666"; font.family: uiFont; font.pixelSize: 8; topPadding: 10 }
         }
         Rectangle {
-            width: 80; height: 30
+            width: 60; height: 24
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.margins: 15
+            anchors.margins: 10
             color: skipMa.containsMouse ? "#ffffff" : "#222222"
             border.color: "#ffffff"
             border.width: 1
-            Text { anchors.centerIn: parent; text: "SKIP >>"; color: skipMa.containsMouse ? "#000000" : "#ffffff"; font.family: uiFont; font.pixelSize: 12 }
+            Text { anchors.centerIn: parent; text: "SKIP"; color: skipMa.containsMouse ? "#000000" : "#ffffff"; font.family: uiFont; font.pixelSize: 10 }
             MouseArea { id: skipMa; anchors.fill: parent; hoverEnabled: true; onClicked: { showTutorial = false; saveConfig(); } }
         }
     }
@@ -601,28 +641,31 @@ Window {
         visible: true
         enabled: isBackgroundMode
         opacity: isBackgroundMode ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: 350; easing.type: Easing.OutQuart } }
+        
         Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.98 }
+        
         Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: 10
+            anchors.leftMargin: 5
             text: "<"
             color: "#444444"
             font.family: uiFont
-            font.pixelSize: 24
+            font.pixelSize: 18
             visible: backStackView.currentIndex > 0
         }
         Text {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            anchors.rightMargin: 10
+            anchors.rightMargin: 5
             text: ">"
             color: "#444444"
             font.family: uiFont
-            font.pixelSize: 24
+            font.pixelSize: 18
             visible: backStackView.currentIndex < backStackView.count - 1
         }
+        
         PathView {
             id: backStackView
             anchors.fill: parent
@@ -631,20 +674,23 @@ Window {
             preferredHighlightBegin: 0.5
             preferredHighlightEnd: 0.5
             highlightRangeMode: PathView.StrictlyEnforceRange
+            
             path: Path {
                 startX: width / 2
                 startY: height / 2
                 PathLine { x: width / 2 + 1; y: height / 2 + 1 }
             }
             delegate: Item {
-                width: 220
-                height: 220
+                width: 180
+                height: 180
                 property bool isCurrent: PathView.isCurrentItem
                 scale: isCurrent ? 1.0 : 0.75
                 opacity: isCurrent ? 1.0 : 0.3
                 z: isCurrent ? 100 : 1
-                Behavior on scale { NumberAnimation { duration: 250; easing.type: Easing.OutBack } }
-                Behavior on opacity { NumberAnimation { duration: 250 } }
+                
+                Behavior on scale { NumberAnimation { duration: 350; easing.type: Easing.OutQuart } }
+                Behavior on opacity { NumberAnimation { duration: 350; easing.type: Easing.OutQuart } }
+                
                 Rectangle {
                     id: backCard
                     anchors.fill: parent
@@ -670,34 +716,34 @@ Window {
                     Text {
                         id: cardTitle
                         anchors.top: parent.top
-                        anchors.topMargin: 10
+                        anchors.topMargin: 8
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: isZh ? modelData.name_zh : modelData.name_en
                         color: (isCurrent && hasUnsavedChanges && currentTabIndex === index - 1) ? "#ff4444" : (isCurrent ? "#ffffff" : "#666666")
                         font.family: uiFont
-                        font.pixelSize: 14
+                        font.pixelSize: 12
                     }
                     Text {
                         anchors.top: cardTitle.bottom
-                        anchors.topMargin: 10
+                        anchors.topMargin: 8
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.margins: 15
+                        anchors.margins: 10
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 15
+                        anchors.bottomMargin: 10
                         text: modelData.isRoot ? "" : modelData.cachedText
                         color: "#666666"
                         font.family: combinedEditorFont
-                        font.pixelSize: 10
+                        font.pixelSize: 9
                         wrapMode: Text.Wrap
                         clip: true
                     }
                     Rectangle {
-                        width: 24
-                        height: 24
+                        width: 20
+                        height: 20
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.margins: 10
+                        anchors.margins: 6
                         color: cardCloseMa.containsMouse ? "#ff4444" : "#222222"
                         visible: isCurrent && !modelData.isRoot
                         Text {
@@ -705,7 +751,7 @@ Window {
                             text: "X"
                             color: "#fff"
                             font.family: uiFont
-                            font.pixelSize: 10
+                            font.pixelSize: 8
                         }
                         MouseArea {
                             id: cardCloseMa
@@ -721,8 +767,8 @@ Window {
                         onPositionChanged: (mouse) => {
                             let nx = (mouse.x / width) * 2 - 1
                             let ny = (mouse.y / height) * 2 - 1
-                            backCard.tiltY = nx * 12
-                            backCard.tiltX = -ny * 12
+                            backCard.tiltY = nx * 10
+                            backCard.tiltX = -ny * 10
                         }
                         onExited: { 
                             backCard.tiltX = 0
@@ -751,10 +797,10 @@ Window {
 
     // 底部条
     Rectangle {
-        width: 80
-        height: 4
+        width: 60
+        height: 3
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 8
+        anchors.bottomMargin: 6
         anchors.horizontalCenter: parent.horizontalCenter
         visible: isEditing
         color: hasUnsavedChanges ? "#ff4444" : "#ffffff"
@@ -765,16 +811,33 @@ Window {
         }
     }
 
-    // 逻辑
+    // 简单版扫描线滤镜
+    Item {
+        anchors.fill: parent
+        z: 99999
+        visible: enableScanlines
+        Repeater {
+            model: 125
+            Rectangle {
+                y: index * 2
+                width: parent.width
+                height: 1
+                color: "#000000"
+                opacity: 0.15
+            }
+        }
+    }
+
+    // 核心逻辑
     function refreshMenu() {
-        if (currentPath === "主界面") {
+        if (currentPathZh === "主界面") {
             currentMenuItems = [
                 { "name_zh": "新建便签", "name_en": "NEW NOTE", "action": "new" },
                 { "name_zh": "管理便签", "name_en": "MANAGE", "action": "open" },
                 { "name_zh": "设置", "name_en": "SETTINGS", "action": "settings" },
                 { "name_zh": "退出程序", "name_en": "QUIT", "action": "quit" }
             ]
-        } else if (currentPath === "管理便签") {
+        } else if (currentPathZh === "管理便签") {
             let files = noteManager.getNoteFiles()
             let list = []
             for (let i = 0; i < files.length; i++) {
@@ -783,27 +846,33 @@ Window {
             }
             if (list.length === 0) list.push({ "name_zh": "(空)", "name_en": "(EMPTY)", "action": "none" })
             currentMenuItems = list
-        } else if (currentPath === "设置") {
+        } else if (currentPathZh === "设置") {
             currentMenuItems = [
                 { "name_zh": "语言切换", "name_en": "LANGUAGE", "action": "lang" },
                 { "name_zh": "字体设置", "name_en": "FONT SETTINGS", "action": "font_menu" },
-                { "name_zh": "自动保存设置", "name_en": "AUTO SAVE", "action": "autosave_menu" },
+                { "name_zh": "自动保存", "name_en": "AUTO SAVE", "action": "autosave_menu" },
+                { "name_zh": "显示设置", "name_en": "DISPLAY", "action": "display_menu" },
                 { "name_zh": "使用教程", "name_en": "TUTORIAL", "action": "show_tutorial" },
                 { "name_zh": "返回", "name_en": "BACK", "action": "back" }
             ]
-        } else if (currentPath === "字体设置") {
+        } else if (currentPathZh === "字体设置") {
             currentMenuItems = [
                 { "name_zh": "UI字体", "name_en": "UI FONT", "action": "font_ui" },
                 { "name_zh": "编辑器中文字体", "name_en": "EDITOR ZH", "action": "font_zh" },
                 { "name_zh": "编辑器英文字体", "name_en": "EDITOR EN", "action": "font_en" },
                 { "name_zh": "返回", "name_en": "BACK", "action": "back" }
             ]
-        } else if (currentPath === "自动保存设置") {
+        } else if (currentPathZh === "自动保存设置") {
             currentMenuItems = [
                 { "name_zh": (autoSaveMode === "blur" ? "* " : "  ") + "失去焦点时", "name_en": (autoSaveMode === "blur" ? "* " : "  ") + "On Blur", "action": "auto_blur" },
                 { "name_zh": (autoSaveMode === "close" ? "* " : "  ") + "关闭时", "name_en": (autoSaveMode === "close" ? "* " : "  ") + "On Close", "action": "auto_close" },
-                { "name_zh": (autoSaveMode === "char" ? "* " : "  ") + "修改超过[" + autoSaveCharLimit + "]个字符时", "name_en": (autoSaveMode === "char" ? "* " : "  ") + "After [" + autoSaveCharLimit + "] Chars", "action": "auto_char" },
+                { "name_zh": (autoSaveMode === "char" ? "* " : "  ") + "超[" + autoSaveCharLimit + "]字", "name_en": (autoSaveMode === "char" ? "* " : "  ") + "After [" + autoSaveCharLimit + "]", "action": "auto_char" },
                 { "name_zh": (autoSaveMode === "none" ? "* " : "  ") + "从不", "name_en": (autoSaveMode === "none" ? "* " : "  ") + "Never", "action": "auto_none" },
+                { "name_zh": "返回", "name_en": "BACK", "action": "back" }
+            ]
+        } else if (currentPathZh === "显示设置") {
+            currentMenuItems = [
+                { "name_zh": (enableScanlines ? "* " : "  ") + "扫描线滤镜", "name_en": (enableScanlines ? "* " : "  ") + "Scanlines", "action": "filter_scanlines" },
                 { "name_zh": "返回", "name_en": "BACK", "action": "back" }
             ]
         }
@@ -814,22 +883,35 @@ Window {
         if (!item || item.action === "none") return
         if (item.action === "lang") { isZh = !isZh; saveConfig(); return }
         if (item.action === "back") { 
-            if (currentPath === "字体设置" || currentPath === "自动保存设置") currentPath = "设置"
-            else currentPath = "主界面"
+            if (currentPathZh === "字体设置" || currentPathZh === "自动保存设置" || currentPathZh === "显示设置") {
+                currentPathZh = "设置"
+                currentPathEn = "SETTINGS"
+            } else {
+                currentPathZh = "主界面"
+                currentPathEn = "ROOT"
+            }
             refreshMenu()
             return 
         }
         if (item.action === "show_tutorial") { showTutorial = true; return }
         if (item.action === "quit") { Qt.quit(); return }
         
-        if (item.action === "font_menu") { currentPath = "字体设置"; refreshMenu(); return }
+        if (item.action === "font_menu") { 
+            currentPathZh = "字体设置"
+            currentPathEn = "FONT SETTINGS"
+            refreshMenu(); return 
+        }
         if (item.action === "font_ui" || item.action === "font_zh" || item.action === "font_en") {
             fontEditingAction = item.action.replace("font_", "")
             isFontEditingMode = true
             return 
         }
         
-        if (item.action === "autosave_menu") { currentPath = "自动保存设置"; refreshMenu(); return }
+        if (item.action === "autosave_menu") { 
+            currentPathZh = "自动保存设置"
+            currentPathEn = "AUTO SAVE"
+            refreshMenu(); return 
+        }
         if (item.action === "auto_blur") { autoSaveMode = "blur"; saveConfig(); refreshMenu(); return }
         if (item.action === "auto_close") { autoSaveMode = "close"; saveConfig(); refreshMenu(); return }
         if (item.action === "auto_char") { 
@@ -841,15 +923,35 @@ Window {
         }
         if (item.action === "auto_none") { autoSaveMode = "none"; saveConfig(); refreshMenu(); return }
 
+        if (item.action === "display_menu") { 
+            currentPathZh = "显示设置"
+            currentPathEn = "DISPLAY"
+            refreshMenu(); return 
+        }
+        if (item.action === "filter_scanlines") { enableScanlines = !enableScanlines; saveConfig(); refreshMenu(); return }
+
         if (item.action === "new") {
             tempNewFileName = noteManager.generateNewFileName()
             let nextNum = openedNotes.length + 1
-            currentNoteTitle = "新便签_" + nextNum
+            currentNoteTitle = (isZh ? "新便签_" : "Note_") + nextNum
             isNamingMode = true
             return
         }
-        if (item.action === "open") { currentPath = "管理便签"; refreshMenu(); return }
-        if (item.action === "settings") { currentPath = "设置"; refreshMenu(); return }
+        if (item.action === "open") { 
+            currentPathZh = "管理便签"
+            currentPathEn = "MANAGE"
+            refreshMenu(); return 
+        }
+        if (item.action === "settings") { 
+            currentPathZh = "设置"
+            currentPathEn = "SETTINGS"
+            refreshMenu(); return 
+        }
+                if (item.action === "settings") { 
+            currentPathZh = "设置"
+            currentPathEn = "SETTINGS"
+            refreshMenu(); return 
+        }
         
         if (item.action === "file") {
             let displayName = item.fileName.replace(".txt", "")
@@ -875,7 +977,8 @@ Window {
         charsSinceLastSave = 0
         isEditing = true
         isNamingMode = false
-        currentPath = "主界面"
+        currentPathZh = "主界面"
+        currentPathEn = "ROOT"
         refreshMenu()
     }
 
@@ -915,7 +1018,12 @@ Window {
                 let newArr = openedNotes.slice()
                 newArr.splice(i, 1)
                 openedNotes = newArr
-                if (currentTabIndex === i) { isEditing = false; currentPath = "主界面"; refreshMenu() }
+                if (currentTabIndex === i) { 
+                    isEditing = false
+                    currentPathZh = "主界面"
+                    currentPathEn = "ROOT"
+                    refreshMenu() 
+                }
                 else if (currentTabIndex > i) currentTabIndex--
                 break
             }
@@ -933,7 +1041,8 @@ Window {
             openedNotes = newArr
         }
         isEditing = false
-        currentPath = "主界面"
+        currentPathZh = "主界面"
+        currentPathEn = "ROOT"
         refreshMenu()
         globalKeyHandler.forceActiveFocus()
     }
@@ -953,6 +1062,7 @@ Window {
         config += "editor_en=" + editorEnFont + "\n"
         config += "auto_save_mode=" + autoSaveMode + "\n"
         config += "auto_save_char=" + autoSaveCharLimit + "\n"
+        config += "enable_scanlines=" + (enableScanlines ? "1" : "0") + "\n"
         config += "tutorial_seen=" + (showTutorial ? "0" : "1") + "\n"
         noteManager.saveNote("config.ini", config)
     }
@@ -968,6 +1078,7 @@ Window {
                 else if (lines[i].startsWith("editor_en=")) editorEnFont = lines[i].substring(10)
                 else if (lines[i].startsWith("auto_save_mode=")) autoSaveMode = lines[i].substring(15)
                 else if (lines[i].startsWith("auto_save_char=")) autoSaveCharLimit = parseInt(lines[i].substring(15))
+                else if (lines[i].startsWith("enable_scanlines=")) enableScanlines = lines[i].split("=")[1] === "1"
                 else if (lines[i].startsWith("tutorial_seen=")) showTutorial = lines[i].split("=")[1] === "0"
             }
         } else {
